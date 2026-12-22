@@ -1,0 +1,29 @@
+Source Engine additional permission under GNU GPL version 3, section 7
+
+Copyright (C) 2026 MyGamepedia
+
+For Metamod:Source Workshop Launcher (the "Launcher"), MyGamepedia grants
+the following additional permission for the material MyGamepedia licenses
+under the GNU General Public License, version 3 or any later version.
+
+You may link or combine the Launcher, or a modified version of it, with
+independent components of Valve's Source Engine and independent game
+modules of Black Mesa or any other game built on that engine, and convey
+the resulting combination. This includes dynamic linking and runtime
+calls to engine libraries such as tier0.dll. An independent component
+or module is one that is not derived from the Launcher.
+
+Solely because of that linking or combination, you need not license those
+independent components or modules under the GNU GPL or include their
+source code in the Corresponding Source for the Launcher.
+
+All other GNU GPL requirements remain in effect for the Launcher and
+its modifications, including the obligation to provide Corresponding
+Source when conveying object code as required by the GNU GPL.
+
+This permission grants no rights in third-party software. You must
+separately comply with the terms governing those components and modules.
+
+You may remove this permission as provided by section 7 of GNU GPL
+version 3. Contributors who wish to extend this permission to their own
+changes should explicitly grant it for those changes.

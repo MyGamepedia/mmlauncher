@@ -1,0 +1,23 @@
+# Visual Studio
+/.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.ipch
+
+# Build artifacts
+/build/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.tlog
+*.lastbuildstate
+
+# Local files
+*.log
+*.bak
+Thumbs.db
+Desktop.ini
