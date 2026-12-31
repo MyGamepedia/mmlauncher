@@ -26,6 +26,14 @@
 
 #pragma once
 
-typedef void *( __cdecl *CreateInterfaceFn )( const char *pszName, int *pReturnCode );
+#if defined(__linux__)
+#define MM_EXPORT __attribute__((visibility("default")))
+#define MM_CALL
+#else
+#define MM_EXPORT __declspec( dllexport )
+#define MM_CALL __cdecl
+#endif
 
-extern "C" __declspec( dllexport ) void *__cdecl CreateInterface( const char *pszName, int *pReturnCode );
+typedef void *( MM_CALL *CreateInterfaceFn )( const char *pszName, int *pReturnCode );
+
+extern "C" MM_EXPORT void *MM_CALL CreateInterface( const char *pszName, int *pReturnCode );

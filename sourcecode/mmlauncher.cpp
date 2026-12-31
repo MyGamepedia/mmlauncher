@@ -25,10 +25,15 @@
 //=============================================================================//
 
 #include "mmlauncher.h"
+#include <cstring>
+#if defined(__linux__)
+#include "linux_loader.h"
+#else
 #include "error.h"
 #include "filesystem.h"
 #include "vdfparser.h"
 #include "workshop.h"
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Only VSP queries belong to this loader. Other interface names would
@@ -51,6 +56,7 @@ static bool IsServerPluginInterface( const char *pszName )
 // Purpose: Prefer the mod's own VDF. Otherwise acquire the Workshop factory
 //          once, before the engine negotiates its supported callback version.
 //-----------------------------------------------------------------------------
+#if !defined(__linux__)
 static CreateInterfaceFn InitializeLauncher()
 {
 	std::wstring modDirectory = GetModDirectory();
@@ -93,12 +99,13 @@ static CreateInterfaceFn InitializeLauncher()
 	// for the process lifetime because the callback object belongs to MetaMod.
 	return pfnFactory;
 }
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Return MetaMod's original object. The engine performs Load, Unload
 //          and every other virtual call directly on that object.
 //-----------------------------------------------------------------------------
-void *__cdecl CreateInterface( const char *pszName, int *pReturnCode )
+void *MM_CALL CreateInterface( const char *pszName, int *pReturnCode )
 {
 	if ( IsServerPluginInterface( pszName ) )
 	{
@@ -112,6 +119,16 @@ void *__cdecl CreateInterface( const char *pszName, int *pReturnCode )
 				return s_pfnFactory( pszName, pReturnCode );
 			}
 		}
+#if defined(__linux__)
+		catch ( const std::exception &error )
+		{
+			ReportLauncherError( error.what() );
+		}
+		catch ( ... )
+		{
+			ReportLauncherError( "Unexpected failure while loading Xenbase." );
+		}
+#else
 		catch ( const LauncherError_t &error )
 		{
 			ReportLauncherError( error );
@@ -120,6 +137,7 @@ void *__cdecl CreateInterface( const char *pszName, int *pReturnCode )
 		{
 			ReportLauncherError( { L"Unexpected failure while loading Xenbase.", ERROR_SUCCESS } );
 		}
+#endif
 	}
 
 	if ( pReturnCode )

@@ -1,0 +1,26 @@
+CXX := zig c++
+OUT := build/linux-x86
+FLAGS := -target x86-linux-gnu.2.15 -std=c++17 -O2 -D_FILE_OFFSET_BITS=64
+SRC := sourcecode/mmlauncher.cpp sourcecode/linux_loader.cpp sourcecode/vdfparser.cpp
+
+.PHONY: all test
+all: $(OUT)/addons/mmlauncher.so $(OUT)/addons/mmlauncher.vdf
+
+$(OUT)/addons/mmlauncher.so: $(SRC) $(wildcard sourcecode/*.h) sourcecode/linux.map
+	mkdir -p $(@D)
+	$(CXX) $(FLAGS) -fPIC -shared -fvisibility=hidden -Wl,--version-script=sourcecode/linux.map -Wl,-z,defs $(SRC) -ldl -o $@
+
+$(OUT)/addons/mmlauncher.vdf: sourcecode/mmlauncher.vdf
+	mkdir -p $(@D)
+	cp $< $@
+
+$(OUT)/host: tests/linux_host.cpp
+	mkdir -p $(@D)
+	$(CXX) $(FLAGS) $< -ldl -o $@
+
+$(OUT)/plugin.so: tests/linux_host.cpp
+	mkdir -p $(@D)
+	$(CXX) $(FLAGS) -DTEST_PLUGIN -fPIC -shared $< -o $@
+
+test: all $(OUT)/host $(OUT)/plugin.so
+	sh tests/run-linux.sh

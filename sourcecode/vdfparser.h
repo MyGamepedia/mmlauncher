@@ -28,4 +28,9 @@
 
 #include <string>
 
-std::wstring ParseMetamodVDF( const std::string &contents );
+#if defined(__linux__)
+using LibraryPath = std::string;
+#else
+using LibraryPath = std::wstring;
+#endif
+LibraryPath ParseMetamodVDF( const std::string &contents );

@@ -1,6 +1,6 @@
 # Metamod:Source Workshop Launcher
 
-`mmlauncher.dll` lets a Black Mesa total conversion use a shared installation of
+`mmlauncher.dll` (Windows) or `mmlauncher.so` (native Linux x86) lets a Black Mesa total conversion use a shared installation of
 Metamod:Source from the Xenbase Steam Workshop item. Mod authors ship a small
 launcher and a plugin descriptor. Xenbase maintainers can then update Metamod:Source
 and SourceMod without requiring every mod author to republish their conversion.
@@ -15,7 +15,7 @@ support the current game build and the mod's directory layout.
 that uses Xenbase, subscribe to the Xenbase item from Steam Workshop for Black Mesa.
 
 > **Only use the official or trusted Workshop item versions.** The launcher runs 
-> native code from the first matching item in Windows directory enumeration order. 
+> native code from the first matching item in filesystem enumeration order.
 > It does not check the publisher, pin an item ID, or verify a digital signature.
 > Keep only one installed item that provides Xenbase. A broken descriptor or 
 > DLL in the selected item stops startup even if another item contains a working 
@@ -30,6 +30,7 @@ Keep both files loose on disk in the following directory structure.
 ├── gameinfo.txt
 └── addons/
     ├── mmlauncher.dll
+    ├── mmlauncher.so
     └── mmlauncher.vdf
 ```
 
@@ -90,10 +91,78 @@ For Xenbase maintainers, this example of `xenbase\addons\metamod.vdf` selects
   A nested `file` does not select the DLL.
 - Quoted strings, bare tokens and `//` comments are supported. Quote paths with spaces.
 - Start the path with `addons/` or `addons\`. The base directory is `xenbase`.
-  The launcher appends `.dll` if the extension is omitted.
+  The launcher appends `.dll` on Windows and `.so` on Linux if the extension is omitted.
 - Use ordinary files and directories throughout the item. Avoid symbolic links,
   junctions, absolute paths, empty components, `.`, `..`, and names ending in
   a space or period.
+
+## Native Linux x86
+
+For the Black Mesa **client**, put `-insecure` in Steam launch options before
+starting the game. Fully restart after changing the options. Without it, a
+normal secure Linux client can silently skip VSP loading before `dlopen`.
+Use this mode for the mod and remove the option before playing on secure
+servers. The dedicated server follows a separate path.
+
+For a direct your mod test, substitute the absolute Workshop path on your system.
+
+```text
+-insecure -console -condebug -game "/home/blake/.local/share/Steam/steamapps/workshop/content/362890/3859985228/yourmod"
+```
+
+Look for `[mmlauncher] VSP request` and `[mmlauncher] Using MetaMod factory`.
+Confirm successful initialization separately with `plugin_print` and
+`meta version`. Check `yourmod/metamod-fatal.log` if the factory was found but
+MetaMod did not start.
+
+The Linux port (2026-12-23) uses the same extensionless VDFs as Windows.
+Ship the two platform binaries alongside one descriptor for a combined item.
+For a Linux-only installation, copy just the contents of `build/linux-x86/addons`
+to the mod's `addons`. Preserve case and use regular files.
+
+The launcher resolves its own loaded path with `dladdr` and `realpath`. The game
+must first find and load the mod's VDF. To switch from the base game, start
+it with `-insecure` and then run this example in the console.
+
+```text
+changegame "/home/blake/.steam/steam/steamapps/workshop/content/362890/3859985228/yourmod"
+```
+
+Both items must be in the same Steam library. The expected Xenbase file is
+`<item>/xenbase/addons/metamod/bin/server.so`. This is the Metamod VSP loader.
+Keep the game's `bms/bin/server.so` untouched. The backend
+`metamod.2.bms.so` and SourceMod require separate Linux builds.
+
+The first matching descriptor wins. Use only trusted Workshop items.
+The loader checks path components for symlinks, uses an absolute path for
+`dlopen`, and checks that the factory belongs to the selected object.
+On failure it prints to stderr and calls the loaded libtier0 Error function if
+available. A fatal startup error terminates the host.
+
+### Cross-build on Windows
+
+From PowerShell 7.3+ in the project root, install the compiler locally once
+and build the launcher and optional test fixtures.
+
+```powershell
+python -m pip install --target build/zig15 --no-deps ziglang==0.15.2
+.\build-linux.ps1 -Tests
+```
+
+Use `-Zig` to select an existing Zig executable. Omit `-Tests` for a launcher-only
+build. To also test the local Metamod VSP loader, run
+`.\build-linux.ps1 -Metamod ..\sourcemod-project\metamod-source`.
+This produces a test loader outside the deployable addons directory.
+
+### Build or test in Debian
+
+For a native rebuild install `g++-multilib` and `make` on Debian amd64.
+Run `make -f Makefile.linux test` from this directory. For previously
+cross-built fixtures, run `sh tests/run-linux.sh` directly on an x86 Linux
+system with 32-bit execution and i386 glibc (Debian amd64 package `libc6-i386`).
+The script exercises the real VSP factory when `build/linux-x86/server.so`
+is present. It uses a mock plugin for direct Load/Unload calls. It does not
+start the game or initialize the Metamod backend.
 
 ## Troubleshooting
 

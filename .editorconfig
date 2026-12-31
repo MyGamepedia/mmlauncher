@@ -11,3 +11,6 @@ tab_width = 4
 [*.{vcxproj,filters}]
 indent_style = space
 indent_size = 2
+
+[*.sh]
+end_of_line = lf

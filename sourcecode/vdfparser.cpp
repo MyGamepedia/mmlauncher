@@ -25,11 +25,24 @@
 //=============================================================================//
 
 #include "vdfparser.h"
+#if defined(__linux__)
+#include <strings.h>
+#include <stdexcept>
+#define CompareKey strcasecmp
+#define VDF_TEXT(value) value
+[[noreturn]] static void LauncherError( const char *message )
+{
+	throw std::runtime_error( message );
+}
+#else
 #include "error.h"
+#define CompareKey _stricmp
+#define VDF_TEXT(value) L##value
+#endif
 
 #include <string_view>
 
-static const wchar_t s_wszInvalidVDF[] = L"Failed to load Xenbase. Invalid addons\\metamod.vdf.";
+static constexpr auto InvalidVDF = VDF_TEXT("Failed to load Xenbase. Invalid addons\\metamod.vdf.");
 
 //-----------------------------------------------------------------------------
 // Purpose: Skip whitespace and line comments between KeyValues tokens.
@@ -62,7 +75,7 @@ static std::string ReadToken( std::string_view &input )
 	SkipWhitespace( input );
 	if ( input.empty() || input.front() == '{' || input.front() == '}' )
 	{
-		LauncherError( s_wszInvalidVDF );
+		LauncherError( InvalidVDF );
 	}
 
 	bool bQuoted = input.front() == '"';
@@ -86,7 +99,7 @@ static std::string ReadToken( std::string_view &input )
 
 	if ( bQuoted && nLength == input.size() )
 	{
-		LauncherError( s_wszInvalidVDF );
+		LauncherError( InvalidVDF );
 	}
 
 	std::string token( input.substr( 0, nLength ) );
@@ -102,7 +115,7 @@ static void ReadBlock( std::string_view &input, int nDepth, std::string &library
 	SkipWhitespace( input );
 	if ( nDepth > 32 || input.empty() || input.front() != '{' )
 	{
-		LauncherError( s_wszInvalidVDF );
+		LauncherError( InvalidVDF );
 	}
 
 	input.remove_prefix( 1 );
@@ -118,21 +131,21 @@ static void ReadBlock( std::string_view &input, int nDepth, std::string &library
 		std::string key = ReadToken( input );
 		if ( key.empty() )
 		{
-			LauncherError( s_wszInvalidVDF );
+			LauncherError( InvalidVDF );
 		}
 
 		SkipWhitespace( input );
-		if ( nDepth == 0 && !_stricmp( key.c_str(), "file" ) )
+		if ( nDepth == 0 && !CompareKey( key.c_str(), "file" ) )
 		{
 			if ( !library.empty() )
 			{
-				LauncherError( L"Duplicate file key in addons\\metamod.vdf." );
+				LauncherError( VDF_TEXT("Duplicate file key in addons\\metamod.vdf.") );
 			}
 
 			library = ReadToken( input );
 			if ( library.empty() )
 			{
-				LauncherError( s_wszInvalidVDF );
+				LauncherError( InvalidVDF );
 			}
 		}
 		else if ( !input.empty() && input.front() == '{' )
@@ -149,7 +162,7 @@ static void ReadBlock( std::string_view &input, int nDepth, std::string &library
 //-----------------------------------------------------------------------------
 // Purpose: Accept one Plugin block with a unique, non-empty UTF-8 file value.
 //-----------------------------------------------------------------------------
-std::wstring ParseMetamodVDF( const std::string &contents )
+LibraryPath ParseMetamodVDF( const std::string &contents )
 {
 	std::string_view input( contents );
 	if ( input.substr( 0, 3 ) == "\xEF\xBB\xBF" )
@@ -157,9 +170,9 @@ std::wstring ParseMetamodVDF( const std::string &contents )
 		input.remove_prefix( 3 );
 	}
 
-	if ( input.find( '\0' ) != input.npos || _stricmp( ReadToken( input ).c_str(), "Plugin" ) )
+	if ( input.find( '\0' ) != input.npos || CompareKey( ReadToken( input ).c_str(), "Plugin" ) )
 	{
-		LauncherError( s_wszInvalidVDF );
+		LauncherError( InvalidVDF );
 	}
 
 	std::string library;
@@ -167,9 +180,32 @@ std::wstring ParseMetamodVDF( const std::string &contents )
 	SkipWhitespace( input );
 	if ( !input.empty() || library.empty() )
 	{
-		LauncherError( s_wszInvalidVDF );
+		LauncherError( InvalidVDF );
 	}
 
+#if defined(__linux__)
+	// Validate the file token without changing the game's locale. The first
+	// continuation byte excludes overlong forms, surrogates and values > U+10FFFF.
+	for ( size_t i = 0; i < library.size(); )
+	{
+		const unsigned char lead = library[i++];
+		if ( lead < 0x80 )
+			continue;
+		const size_t count = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+		if ( lead < 0xc2 || lead > 0xf4 || library.size() - i < count )
+			LauncherError( "Invalid UTF-8 in addons/metamod.vdf." );
+		const unsigned char next = library[i];
+		if ( ( lead == 0xe0 && next < 0xa0 ) || ( lead == 0xed && next >= 0xa0 ) ||
+			( lead == 0xf0 && next < 0x90 ) || ( lead == 0xf4 && next >= 0x90 ) )
+			LauncherError( "Invalid UTF-8 in addons/metamod.vdf." );
+		for ( size_t j = 0; j < count; ++j )
+		{
+			if ( ( library[i++] & 0xc0 ) != 0x80 )
+				LauncherError( "Invalid UTF-8 in addons/metamod.vdf." );
+		}
+	}
+	return library;
+#else
 	// UTF-8 never expands to more UTF-16 code units than input bytes.
 	std::wstring path( library.size(), L'\0' );
 	int nLength = MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, library.data(),
@@ -177,9 +213,10 @@ std::wstring ParseMetamodVDF( const std::string &contents )
 	if ( !nLength )
 	{
 		DWORD dwError = GetLastError();
-		LauncherSystemError( dwError, s_wszInvalidVDF );
+		LauncherSystemError( dwError, InvalidVDF );
 	}
 
 	path.resize( nLength );
 	return path;
+#endif
 }
